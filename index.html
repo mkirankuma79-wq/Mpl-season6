@@ -1,0 +1,1277 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>MPL Season 6 • Dream11 Fantasy (Demo)</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Google Fonts: Inter -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet" />
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: { sans: ['Inter', 'sans-serif'] },
+          colors: {
+            brand: {
+              red: '#e11d48',
+              crimson: '#be123c',
+              dark: '#0f1014',
+              card: '#181a20',
+              surface: '#22252e',
+              accent: '#10b981'
+            }
+          }
+        }
+      }
+    };
+  </script>
+  <style>
+    * { -webkit-tap-highlight-color: transparent; }
+    body {
+      font-family: 'Inter', sans-serif;
+      background-color: #07080a;
+      color: #f4f4f5;
+      margin: 0;
+      padding: 0;
+      overflow-x: hidden;
+    }
+    /* Custom scrollbar inside phone frame */
+    .no-scrollbar::-webkit-scrollbar { display: none; }
+    .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+
+    /* Cricket Pitch Background for Team Preview */
+    .cricket-pitch {
+      background:
+        radial-gradient(ellipse at center, rgba(255,255,255,0.06) 0%, transparent 70%),
+        repeating-linear-gradient(
+          0deg,
+          #166534 0px,
+          #166534 28px,
+          #15803d 28px,
+          #15803d 56px
+        );
+      position: relative;
+    }
+    .pitch-circle {
+      border: 1.5px dashed rgba(255,255,255,0.28);
+      border-radius: 50%;
+    }
+    .pitch-strip {
+      background: linear-gradient(180deg, #d6b88e 0%, #c8a675 50%, #d6b88e 100%);
+      border: 1px solid rgba(255,255,255,0.6);
+      box-shadow: 0 2px 10px rgba(0,0,0,0.35);
+    }
+
+    /* Toast animation */
+    @keyframes slideUp {
+      from { transform: translate(-50%, 24px); opacity: 0; }
+      to { transform: translate(-50%, 0); opacity: 1; }
+    }
+    .toast-anim {
+      animation: slideUp 0.25s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+    }
+    /* Subtle pulse for live badge */
+    @keyframes pulseDot {
+      0%, 100% { opacity: 1; transform: scale(1); }
+      50% { opacity: 0.4; transform: scale(1.2); }
+    }
+    .live-dot { animation: pulseDot 1.4s infinite ease-in-out; }
+  </style>
+</head>
+<body class="min-h-screen flex items-center justify-center sm:py-4 sm:px-2 bg-[#060709]">
+
+  <!-- Desktop Phone Frame Wrapper / Full-Screen Mobile -->
+  <div id="app-shell" class="w-full sm:w-[412px] h-screen sm:h-[850px] sm:max-h-[95vh] bg-brand-dark sm:rounded-[34px] sm:border-[6px] sm:border-[#242730] sm:shadow-[0_25px_70px_-15px_rgba(225,29,72,0.28)] flex flex-col relative overflow-hidden">
+
+    <!-- Top App Header (Dynamic via JS) -->
+    <header id="app-header" class="shrink-0 z-30 bg-gradient-to-r from-[#881337] via-[#b91c1c] to-[#181a20] border-b border-white/10 shadow-lg"></header>
+
+    <!-- Main Scrollable Viewport -->
+    <main id="app-main" class="flex-1 overflow-y-auto no-scrollbar pb-20 relative"></main>
+
+    <!-- Bottom Navigation Bar -->
+    <nav id="bottom-nav" class="shrink-0 z-30 bg-[#14161c]/95 backdrop-blur-md border-t border-white/10 px-2 py-1.5 flex items-center justify-around"></nav>
+
+    <!-- Overlay / Modal Container (Team Preview, Match Details, etc.) -->
+    <div id="modal-root" class="hidden absolute inset-0 z-50 flex flex-col"></div>
+
+    <!-- Toast Notification Container -->
+    <div id="toast-container" class="pointer-events-none fixed sm:absolute bottom-20 left-1/2 -translate-x-1/2 z-[60] flex flex-col items-center gap-2 w-[90%]"></div>
+  </div>
+
+  <script>
+    /*************************************************************************
+     * 1. SAFE STORAGE HELPER (localStorage with in-memory fallback)
+     *************************************************************************/
+    const SafeStorage = (() => {
+      let memoryStore = {};
+      let useMemory = false;
+      try {
+        const testKey = '__mpl_test__';
+        localStorage.setItem(testKey, '1');
+        localStorage.removeItem(testKey);
+      } catch (e) {
+        useMemory = true;
+      }
+      return {
+        get(key, fallback) {
+          try {
+            const raw = useMemory ? memoryStore[key] : localStorage.getItem(key);
+            return raw ? JSON.parse(raw) : fallback;
+          } catch (e) {
+            return fallback;
+          }
+        },
+        set(key, val) {
+          try {
+            const str = JSON.stringify(val);
+            if (useMemory) memoryStore[key] = str;
+            else localStorage.setItem(key, str);
+          } catch (e) {
+            memoryStore[key] = JSON.stringify(val);
+          }
+        }
+      };
+    })();
+
+    /*************************************************************************
+     * 2. MOCK DATA: MPL Season 6 (Matyam Cross Village)
+     *************************************************************************/
+    const MATCHES = [
+      {
+        id: 'm1',
+        series: 'MPL Season 6 • Matyam Cross Village',
+        badge: 'MEGA CONTEST',
+        status: 'UPCOMING',
+        countdownSec: 3600 + 24 * 60 + 18,
+        teamA: { code: 'GIRI', name: 'GIRI TEAM', color: '#e11d48', bg: 'from-rose-600 to-red-800' },
+        teamB: { code: 'KART', name: 'KARTIK TEAM', color: '#2563eb', bg: 'from-blue-600 to-indigo-800' },
+        megaPool: '50,000 Practice Coins',
+        venue: 'Matyam Cross Cricket Ground'
+      },
+      {
+        id: 'm2',
+        series: 'MPL Season 6 • Matyam Cross Village',
+        badge: 'LIVE PRACTICE',
+        status: 'UPCOMING',
+        countdownSec: 5400 + 12 * 60 + 45,
+        teamA: { code: 'HIME', name: 'HIMESH TEAM', color: '#f59e0b', bg: 'from-amber-500 to-orange-700' },
+        teamB: { code: 'SAI', name: 'SAI TEAM', color: '#10b981', bg: 'from-emerald-500 to-teal-700' },
+        megaPool: '30,000 Practice Coins',
+        venue: 'Matyam Cross Cricket Ground'
+      },
+      {
+        id: 'm3',
+        series: 'MPL Season 6 • Matyam Cross Village',
+        badge: 'DERBY CLASH',
+        status: 'UPCOMING',
+        countdownSec: 12600 + 5 * 60 + 10,
+        teamA: { code: 'GIRI', name: 'GIRI TEAM', color: '#e11d48', bg: 'from-rose-600 to-red-800' },
+        teamB: { code: 'HIME', name: 'HIMESH TEAM', color: '#f59e0b', bg: 'from-amber-500 to-orange-700' },
+        megaPool: '40,000 Practice Coins',
+        venue: 'Matyam Cross Cricket Ground'
+      }
+    ];
+
+    const BASE_ROSTERS = {
+      GIRI: [
+        { id: 'g1', name: 'KIRAN M THALA', role: 'WK', credits: 10.0, pts: 142, sel: 94.2, team: 'GIRI', badge: 'STAR' },
+        { id: 'g2', name: 'Giri (C)', role: 'BAT', credits: 9.5, pts: 128, sel: 89.5, team: 'GIRI' },
+        { id: 'g3', name: 'Ramesh Rao', role: 'BAT', credits: 8.5, pts: 92, sel: 61.4, team: 'GIRI' },
+        { id: 'g4', name: 'Suresh K', role: 'BAT', credits: 8.0, pts: 74, sel: 42.1, team: 'GIRI' },
+        { id: 'g5', name: 'Mahesh Reddy', role: 'AR', credits: 9.0, pts: 115, sel: 78.8, team: 'GIRI' },
+        { id: 'g6', name: 'Vinod M', role: 'AR', credits: 8.5, pts: 88, sel: 55.3, team: 'GIRI' },
+        { id: 'g7', name: 'Nagaraju P', role: 'BOWL', credits: 8.5, pts: 98, sel: 69.0, team: 'GIRI' },
+        { id: 'g8', name: 'Prakash V', role: 'BOWL', credits: 8.0, pts: 81, sel: 48.2, team: 'GIRI' },
+        { id: 'g9', name: 'Chinna S', role: 'BOWL', credits: 7.5, pts: 64, sel: 31.7, team: 'GIRI' },
+        { id: 'g10', name: 'Anil Kumar', role: 'WK', credits: 7.5, pts: 52, sel: 22.4, team: 'GIRI' },
+        { id: 'g11', name: 'Deepak G', role: 'BAT', credits: 7.5, pts: 48, sel: 18.9, team: 'GIRI' }
+      ],
+      KART: [
+        { id: 'k1', name: 'Kartik (C)', role: 'BAT', credits: 9.5, pts: 131, sel: 91.0, team: 'KART', badge: 'STAR' },
+        { id: 'k2', name: 'Pavan Kalyan', role: 'WK', credits: 9.0, pts: 108, sel: 74.6, team: 'KART' },
+        { id: 'k3', name: 'Teja N', role: 'BAT', credits: 8.5, pts: 89, sel: 58.2, team: 'KART' },
+        { id: 'k4', name: 'Lokesh R', role: 'BAT', credits: 8.0, pts: 71, sel: 39.5, team: 'KART' },
+        { id: 'k5', name: 'Harish AR', role: 'AR', credits: 9.0, pts: 112, sel: 76.1, team: 'KART' },
+        { id: 'k6', name: 'Santosh B', role: 'AR', credits: 8.0, pts: 79, sel: 45.0, team: 'KART' },
+        { id: 'k7', name: 'Manoj Express', role: 'BOWL', credits: 9.0, pts: 104, sel: 72.3, team: 'KART' },
+        { id: 'k8', name: 'Ravi Teja', role: 'BOWL', credits: 8.5, pts: 85, sel: 52.8, team: 'KART' },
+        { id: 'k9', name: 'Siva K', role: 'BOWL', credits: 7.5, pts: 61, sel: 29.4, team: 'KART' },
+        { id: 'k10', name: 'Vamsi P', role: 'WK', credits: 7.5, pts: 49, sel: 19.2, team: 'KART' },
+        { id: 'k11', name: 'Bharath D', role: 'BAT', credits: 7.5, pts: 46, sel: 15.8, team: 'KART' }
+      ],
+      HIME: [
+        { id: 'h1', name: 'Himesh (C)', role: 'AR', credits: 9.5, pts: 134, sel: 92.4, team: 'HIME', badge: 'STAR' },
+        { id: 'h2', name: 'Ashok WK', role: 'WK', credits: 8.5, pts: 94, sel: 66.2, team: 'HIME' },
+        { id: 'h3', name: 'Kishore M', role: 'BAT', credits: 9.0, pts: 102, sel: 71.0, team: 'HIME' },
+        { id: 'h4', name: 'Venkatesh B', role: 'BAT', credits: 8.0, pts: 76, sel: 44.5, team: 'HIME' },
+        { id: 'h5', name: 'Naveen S', role: 'BAT', credits: 8.0, pts: 69, sel: 37.8, team: 'HIME' },
+        { id: 'h6', name: 'Tarun All', role: 'AR', credits: 8.5, pts: 89, sel: 57.3, team: 'HIME' },
+        { id: 'h7', name: 'Raju Spin', role: 'BOWL', credits: 8.5, pts: 95, sel: 63.9, team: 'HIME' },
+        { id: 'h8', name: 'Kalyan Fast', role: 'BOWL', credits: 8.0, pts: 83, sel: 49.1, team: 'HIME' },
+        { id: 'h9', name: 'Gopi Krishna', role: 'BOWL', credits: 7.5, pts: 66, sel: 33.0, team: 'HIME' },
+        { id: 'h10', name: 'Srikanth J', role: 'WK', credits: 7.5, pts: 54, sel: 21.5, team: 'HIME' },
+        { id: 'h11', name: 'Madhu T', role: 'AR', credits: 7.5, pts: 51, sel: 20.1, team: 'HIME' }
+      ],
+      SAI: [
+        { id: 's1', name: 'Sai (C)', role: 'BAT', credits: 9.5, pts: 129, sel: 88.9, team: 'SAI', badge: 'STAR' },
+        { id: 's2', name: 'Sandeep WK', role: 'WK', credits: 8.5, pts: 96, sel: 68.4, team: 'SAI' },
+        { id: 's3', name: 'Praveen K', role: 'BAT', credits: 8.5, pts: 91, sel: 60.2, team: 'SAI' },
+        { id: 's4', name: 'Ajay Kumar', role: 'BAT', credits: 8.0, pts: 73, sel: 41.0, team: 'SAI' },
+        { id: 's5', name: 'Rohith V', role: 'AR', credits: 9.0, pts: 109, sel: 75.5, team: 'SAI' },
+        { id: 's6', name: 'Dinesh AR', role: 'AR', credits: 8.5, pts: 86, sel: 53.7, team: 'SAI' },
+        { id: 's7', name: 'Karuna Pace', role: 'BOWL', credits: 8.5, pts: 99, sel: 67.2, team: 'SAI' },
+        { id: 's8', name: 'Sudhir S', role: 'BOWL', credits: 8.0, pts: 78, sel: 46.8, team: 'SAI' },
+        { id: 's9', name: 'Babu Rao', role: 'BOWL', credits: 7.5, pts: 62, sel: 28.9, team: 'SAI' },
+        { id: 's10', name: 'Nikhil P', role: 'WK', credits: 7.5, pts: 47, sel: 18.0, team: 'SAI' },
+        { id: 's11', name: 'Charan M', role: 'BAT', credits: 7.5, pts: 44, sel: 14.5, team: 'SAI' }
+      ]
+    };
+
+    const CONTEST_TEMPLATES = [
+      { id: 'c1', name: 'Mega Demo League', tag: 'MEGA', prizePool: 50000, entryFee: 0, totalSpots: 100, spotsLeft: 27, winners: '60% Winners', firstPrize: '10,000 Coins' },
+      { id: 'c2', name: 'Head-to-Head Practice', tag: 'H2H', prizePool: 1000, entryFee: 500, totalSpots: 2, spotsLeft: 1, winners: 'Winner Takes All', firstPrize: '1,000 Coins' },
+      { id: 'c3', name: 'Winner Takes All', tag: 'HOT', prizePool: 5000, entryFee: 250, totalSpots: 20, spotsLeft: 6, winners: '1 Winner', firstPrize: '5,000 Coins' },
+      { id: 'c4', name: 'Matyam Village Cup', tag: 'FREE', prizePool: 15000, entryFee: 0, totalSpots: 50, spotsLeft: 14, winners: 'Top 10 Win', firstPrize: '4,000 Coins' }
+    ];
+
+    const MOCK_OPPONENTS = [
+      { name: 'ThalaFan_Matyam', team: 'T1' },
+      { name: 'GiriWarriors11', team: 'T1' },
+      { name: 'KartikKing_XI', team: 'T2' },
+      { name: 'HimeshBlasters', team: 'T1' },
+      { name: 'SaiPowerPlay', team: 'T1' },
+      { name: 'VillageChamp_MPL', team: 'T3' },
+      { name: 'CrossCricket_07', team: 'T1' },
+      { name: 'RoyalAndhra_11', team: 'T2' }
+    ];
+
+    const ROLE_LIMITS = {
+      WK: { min: 1, max: 4, label: 'WK' },
+      BAT: { min: 3, max: 6, label: 'BAT' },
+      AR: { min: 1, max: 4, label: 'AR' },
+      BOWL: { min: 3, max: 6, label: 'BOWL' }
+    };
+
+    /*************************************************************************
+     * 3. APP STATE & PERSISTENCE
+     *************************************************************************/
+    const defaultState = {
+      screen: 'home', // home, myMatches, contests, builder, cvc, liveSim, wallet, profile
+      activeMatchId: 'm1',
+      contestTab: 'contests', // contests, myContests, myTeams
+      builderTab: 'WK',
+      draftTeam: {
+        playerIds: [],
+        captainId: null,
+        viceCaptainId: null,
+        editingTeamId: null
+      },
+      savedTeams: {}, // { matchId: [ { id, name, playerIds, captainId, viceCaptainId, createdAt } ] }
+      joinedContests: [], // { id, matchId, contestId, contestName, entryFee, teamId, teamName, joinedAt }
+      walletBalance: 10000,
+      transactions: [
+        { id: 'tx0', title: 'Welcome Practice Bonus', amount: 10000, type: 'credit', time: 'Initial Demo Grant' }
+      ],
+      simResults: {} // { matchId: { pointsByPlayerId: {}, leaderboard: [], lastRun: '' } }
+    };
+
+    let state = {
+      ...defaultState,
+      ...SafeStorage.get('mpl_s6_state_v1', {})
+    };
+    // Ensure transient fields always valid
+    if (!state.draftTeam) state.draftTeam = defaultState.draftTeam;
+    if (!state.savedTeams) state.savedTeams = {};
+    if (!state.joinedContests) state.joinedContests = [];
+    if (!state.transactions) state.transactions = defaultState.transactions;
+    if (!state.simResults) state.simResults = {};
+
+    function persist() {
+      SafeStorage.set('mpl_s6_state_v1', {
+        savedTeams: state.savedTeams,
+        joinedContests: state.joinedContests,
+        walletBalance: state.walletBalance,
+        transactions: state.transactions,
+        simResults: state.simResults
+      });
+    }
+
+    /*************************************************************************
+     * 4. UTILITY FUNCTIONS
+     *************************************************************************/
+    function getMatch(matchId = state.activeMatchId) {
+      return MATCHES.find(m => m.id === matchId) || MATCHES[0];
+    }
+
+    function getMatchPlayers(matchId = state.activeMatchId) {
+      const m = getMatch(matchId);
+      const listA = BASE_ROSTERS[m.teamA.code] || [];
+      const listB = BASE_ROSTERS[m.teamB.code] || [];
+      return [...listA, ...listB];
+    }
+
+    function getDraftStats() {
+      const players = getMatchPlayers();
+      const selected = players.filter(p => state.draftTeam.playerIds.includes(p.id));
+      const m = getMatch();
+      const creditsUsed = selected.reduce((s, p) => s + p.credits, 0);
+      const creditsLeft = +(100 - creditsUsed).toFixed(1);
+      const countA = selected.filter(p => p.team === m.teamA.code).length;
+      const countB = selected.filter(p => p.team === m.teamB.code).length;
+      const roles = { WK: 0, BAT: 0, AR: 0, BOWL: 0 };
+      selected.forEach(p => roles[p.role]++);
+      return { selected, creditsUsed, creditsLeft, countA, countB, roles };
+    }
+
+    function formatCountdown(sec) {
+      if (sec <= 0) return 'LIVE';
+      const h = Math.floor(sec / 3600);
+      const m = Math.floor((sec % 3600) / 60);
+      const s = sec % 60;
+      return `${String(h).padStart(2, '0')}h ${String(m).padStart(2, '0')}m ${String(s).padStart(2, '0')}s`;
+    }
+
+    function showToast(msg, type = 'info') {
+      const box = document.getElementById('toast-container');
+      const el = document.createElement('div');
+      const colors = {
+        success: 'bg-emerald-600/95 border-emerald-400/50 text-white',
+        error: 'bg-rose-600/95 border-rose-400/50 text-white',
+        info: 'bg-zinc-900/95 border-white/20 text-zinc-100'
+      };
+      el.className = `toast-anim px-4 py-2.5 rounded-xl border text-xs font-semibold shadow-2xl flex items-center gap-2 max-w-full ${colors[type] || colors.info}`;
+      el.innerHTML = `<span>${msg}</span>`;
+      box.appendChild(el);
+      setTimeout(() => {
+        el.style.opacity = '0';
+        el.style.transition = 'opacity 0.25s ease';
+        setTimeout(() => el.remove(), 260);
+      }, 2400);
+    }
+
+    // Inline SVG Icons
+    const Icons = {
+      home: `<svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5.5v-6.5h-5V21H4a1 1 0 0 1-1-1v-9.5Z"/></svg>`,
+      matches: `<svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M8 21h8m-4-4v4m-5-14h10l-1 6a4 4 0 0 1-8 0L7 7Zm0 0V5a1 1 0 0 1 1-1h8a1 1 0 0 1 1 1v2"/></svg>`,
+      contests: `<svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>`,
+      wallet: `<svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M3 7a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7Zm13 5h5"/></svg>`,
+      profile: `<svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M16 7a4 4 0 1 1-8 0 4 4 0 0 1 8 0ZM4 20a8 8 0 0 1 16 0"/></svg>`,
+      back: `<svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7"/></svg>`,
+      eye: `<svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M2.5 12s3.5-6.5 9.5-6.5 9.5 6.5 9.5 6.5-3.5 6.5-9.5 6.5S2.5 12 2.5 12Z"/><circle cx="12" cy="12" r="2.8"/></svg>`,
+      bolt: `<svg class="w-4 h-4" fill="currentColor" viewBox="0 0 24 24"><path d="M13 2 4 14h6l-1 8 9-12h-6l1-8Z"/></svg>`,
+      close: `<svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg>`
+    };
+
+    /*************************************************************************
+     * 5. NAVIGATION & CORE ACTIONS
+     *************************************************************************/
+    function navigate(screen, opts = {}) {
+      if (opts.matchId) state.activeMatchId = opts.matchId;
+      if (opts.contestTab) state.contestTab = opts.contestTab;
+      state.screen = screen;
+      render();
+      document.getElementById('app-main').scrollTop = 0;
+    }
+
+    function openCreateTeam(matchId = state.activeMatchId) {
+      state.activeMatchId = matchId;
+      state.builderTab = 'WK';
+      state.draftTeam = { playerIds: [], captainId: null, viceCaptainId: null, editingTeamId: null };
+      navigate('builder');
+    }
+
+    function togglePlayer(playerId) {
+      const players = getMatchPlayers();
+      const player = players.find(p => p.id === playerId);
+      if (!player) return;
+
+      const idx = state.draftTeam.playerIds.indexOf(playerId);
+      if (idx > -1) {
+        state.draftTeam.playerIds.splice(idx, 1);
+        if (state.draftTeam.captainId === playerId) state.draftTeam.captainId = null;
+        if (state.draftTeam.viceCaptainId === playerId) state.draftTeam.viceCaptainId = null;
+        render();
+        return;
+      }
+
+      const stats = getDraftStats();
+      const m = getMatch();
+      if (stats.selected.length >= 11) {
+        showToast('You can select max 11 players!', 'error');
+        return;
+      }
+      if (stats.creditsLeft < player.credits) {
+        showToast('Not enough credits left!', 'error');
+        return;
+      }
+      if (player.team === m.teamA.code && stats.countA >= 7) {
+        showToast(`Max 7 players allowed from ${m.teamA.code}!`, 'error');
+        return;
+      }
+      if (player.team === m.teamB.code && stats.countB >= 7) {
+        showToast(`Max 7 players allowed from ${m.teamB.code}!`, 'error');
+        return;
+      }
+      const roleMax = ROLE_LIMITS[player.role].max;
+      if (stats.roles[player.role] >= roleMax) {
+        showToast(`Max ${roleMax} ${player.role} players allowed!`, 'error');
+        return;
+      }
+
+      state.draftTeam.playerIds.push(playerId);
+      render();
+    }
+
+    function validateDraftForCVC() {
+      const stats = getDraftStats();
+      if (stats.selected.length !== 11) {
+        showToast(`Select ${11 - stats.selected.length} more player(s) to continue`, 'error');
+        return false;
+      }
+      for (const r of ['WK', 'BAT', 'AR', 'BOWL']) {
+        if (stats.roles[r] < ROLE_LIMITS[r].min) {
+          showToast(`Select at least ${ROLE_LIMITS[r].min} ${r} player(s)`, 'error');
+          return false;
+        }
+      }
+      return true;
+    }
+
+    function setCaptain(playerId) {
+      if (state.draftTeam.viceCaptainId === playerId) state.draftTeam.viceCaptainId = null;
+      state.draftTeam.captainId = playerId;
+      render();
+    }
+
+    function setViceCaptain(playerId) {
+      if (state.draftTeam.captainId === playerId) state.draftTeam.captainId = null;
+      state.draftTeam.viceCaptainId = playerId;
+      render();
+    }
+
+    function saveDraftTeam() {
+      if (!state.draftTeam.captainId || !state.draftTeam.viceCaptainId) {
+        showToast('Please select both Captain (C) & Vice-Captain (VC)', 'error');
+        return;
+      }
+      const mId = state.activeMatchId;
+      if (!state.savedTeams[mId]) state.savedTeams[mId] = [];
+      const teamNum = state.savedTeams[mId].length + 1;
+      const newTeam = {
+        id: 't_' + Date.now(),
+        name: `Team ${teamNum}`,
+        playerIds: [...state.draftTeam.playerIds],
+        captainId: state.draftTeam.captainId,
+        viceCaptainId: state.draftTeam.viceCaptainId,
+        createdAt: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+      };
+      state.savedTeams[mId].push(newTeam);
+      persist();
+      showToast(`${newTeam.name} saved! Ready to join contests.`, 'success');
+      navigate('contests', { contestTab: 'myTeams' });
+    }
+
+    function joinContest(contestId) {
+      const mId = state.activeMatchId;
+      const contest = CONTEST_TEMPLATES.find(c => c.id === contestId);
+      const teams = state.savedTeams[mId] || [];
+      if (!contest) return;
+
+      if (teams.length === 0) {
+        showToast('Create a team first to join this contest!', 'info');
+        openCreateTeam(mId);
+        return;
+      }
+      if (contest.entryFee > state.walletBalance) {
+        showToast('Insufficient Demo Coins balance!', 'error');
+        return;
+      }
+      const chosenTeam = teams[teams.length - 1];
+      state.walletBalance -= contest.entryFee;
+      if (contest.entryFee > 0) {
+        state.transactions.unshift({
+          id: 'tx_' + Date.now(),
+          title: `Entry: ${contest.name} (${getMatch(mId).teamA.code} vs ${getMatch(mId).teamB.code})`,
+          amount: contest.entryFee,
+          type: 'debit',
+          time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+        });
+      }
+      state.joinedContests.unshift({
+        id: 'jc_' + Date.now(),
+        matchId: mId,
+        contestId: contest.id,
+        contestName: contest.name,
+        entryFee: contest.entryFee,
+        teamId: chosenTeam.id,
+        teamName: chosenTeam.name,
+        joinedAt: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+      });
+      persist();
+      showToast(`Joined ${contest.name} with ${chosenTeam.name}!`, 'success');
+      navigate('contests', { contestTab: 'myContests' });
+    }
+
+    function simulateLiveMatch() {
+      const mId = state.activeMatchId;
+      const teams = state.savedTeams[mId] || [];
+      if (teams.length === 0) {
+        showToast('Create at least 1 team to simulate points!', 'error');
+        return;
+      }
+      const players = getMatchPlayers(mId);
+      const pointsByPlayerId = {};
+      players.forEach(p => {
+        // Weighted random realistic T20 fantasy points
+        const base = p.badge === 'STAR' ? 35 : 15;
+        const pts = Math.max(4, Math.floor(base + Math.random() * 88));
+        pointsByPlayerId[p.id] = pts;
+      });
+
+      const leaderboard = [];
+      teams.forEach(t => {
+        let total = 0;
+        t.playerIds.forEach(pid => {
+          const basePts = pointsByPlayerId[pid] || 0;
+          if (pid === t.captainId) total += basePts * 2;
+          else if (pid === t.viceCaptainId) total += +(basePts * 1.5).toFixed(1);
+          else total += basePts;
+        });
+        leaderboard.push({
+          name: `YOU (${t.name})`,
+          isUser: true,
+          points: +total.toFixed(1),
+          teamId: t.id
+        });
+      });
+
+      MOCK_OPPONENTS.forEach(op => {
+        leaderboard.push({
+          name: `${op.name} (${op.team})`,
+          isUser: false,
+          points: +(420 + Math.random() * 390).toFixed(1)
+        });
+      });
+
+      leaderboard.sort((a, b) => b.points - a.points);
+      leaderboard.forEach((entry, idx) => entry.rank = idx + 1);
+
+      state.simResults[mId] = {
+        pointsByPlayerId,
+        leaderboard,
+        lastRun: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })
+      };
+
+      // Award demo winning bonus if user finishes Top 3
+      const userBest = leaderboard.find(e => e.isUser);
+      if (userBest && userBest.rank <= 3) {
+        const prize = userBest.rank === 1 ? 1500 : userBest.rank === 2 ? 750 : 300;
+        state.walletBalance += prize;
+        state.transactions.unshift({
+          id: 'tx_win_' + Date.now(),
+          title: `Demo Win (#${userBest.rank}): ${getMatch(mId).teamA.code} vs ${getMatch(mId).teamB.code}`,
+          amount: prize,
+          type: 'credit',
+          time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+        });
+        showToast(`Rank #${userBest.rank}! +${prize} Demo Coins won!`, 'success');
+      } else {
+        showToast('Live simulation updated!', 'info');
+      }
+
+      persist();
+      navigate('liveSim');
+    }
+
+    function openTeamPreview(playerIds, captainId = null, viceCaptainId = null, title = 'Team Preview') {
+      const modal = document.getElementById('modal-root');
+      const m = getMatch();
+      const players = getMatchPlayers().filter(p => playerIds.includes(p.id));
+      const grouped = { WK: [], BAT: [], AR: [], BOWL: [] };
+      players.forEach(p => grouped[p.role].push(p));
+
+      const renderRow = (label, list) => `
+        <div class="flex flex-col items-center gap-1.5">
+          <div class="text-[10px] font-bold tracking-widest text-white/75 uppercase">${label}</div>
+          <div class="flex flex-wrap items-center justify-center gap-2.5 px-2">
+            ${list.length ? list.map(p => {
+              const isC = p.id === captainId;
+              const isVC = p.id === viceCaptainId;
+              const jerseyColor = p.team === m.teamA.code ? 'bg-rose-600' : 'bg-blue-600';
+              return `
+                <div class="flex flex-col items-center relative w-[72px]">
+                  ${isC ? `<span class="absolute -top-1 -right-0.5 z-10 w-5 h-5 rounded-full bg-amber-400 text-black text-[10px] font-black flex items-center justify-center shadow">C</span>` : ''}
+                  ${isVC ? `<span class="absolute -top-1 -right-0.5 z-10 w-5 h-5 rounded-full bg-white text-black text-[9px] font-black flex items-center justify-center shadow">VC</span>` : ''}
+                  <div class="w-10 h-10 rounded-full ${jerseyColor} border-2 border-white/90 shadow-lg flex items-center justify-center text-xs font-black text-white">
+                    ${p.name.split(' ').map(w => w[0]).slice(0,2).join('')}
+                  </div>
+                  <div class="mt-1 px-1.5 py-0.5 rounded bg-black/80 text-white text-[10px] font-semibold truncate max-w-[74px] shadow">
+                    ${p.name.split(' ')[0]}
+                  </div>
+                  <div class="text-[9px] text-white/85 font-medium">${p.credits} Cr</div>
+                </div>
+              `;
+            }).join('') : `<div class="text-[11px] text-white/40 italic">None selected</div>`}
+          </div>
+        </div>
+      `;
+
+      modal.innerHTML = `
+        <div class="flex-1 cricket-pitch flex flex-col justify-between p-4 relative overflow-hidden">
+          <div class="flex items-center justify-between z-10">
+            <div>
+              <h3 class="text-sm font-extrabold text-white">${title}</h3>
+              <p class="text-[11px] text-emerald-100/80">${m.teamA.code} vs ${m.teamB.code} • ${players.length}/11 Players</p>
+            </div>
+            <button onclick="closeModal()" class="w-8 h-8 rounded-full bg-black/40 text-white flex items-center justify-center border border-white/20">
+              ${Icons.close}
+            </button>
+          </div>
+
+          <div class="absolute inset-0 flex items-center justify-center pointer-events-none">
+            <div class="w-64 h-64 pitch-circle flex items-center justify-center">
+              <div class="w-10 h-28 pitch-strip rounded-sm"></div>
+            </div>
+          </div>
+
+          <div class="relative z-10 flex-1 flex flex-col justify-around py-4">
+            ${renderRow('Wicket-Keepers', grouped.WK)}
+            ${renderRow('Batters', grouped.BAT)}
+            ${renderRow('All-Rounders', grouped.AR)}
+            ${renderRow('Bowlers', grouped.BOWL)}
+          </div>
+
+          <div class="relative z-10 flex items-center justify-center gap-4 text-[11px] text-white/90 bg-black/35 rounded-xl py-2 border border-white/10">
+            <span class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-rose-500"></span> ${m.teamA.code}</span>
+            <span class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-blue-500"></span> ${m.teamB.code}</span>
+            <span>MPL Season 6</span>
+          </div>
+        </div>
+      `;
+      modal.classList.remove('hidden');
+    }
+
+    function closeModal() {
+      const modal = document.getElementById('modal-root');
+      modal.classList.add('hidden');
+      modal.innerHTML = '';
+    }
+
+    /*************************************************************************
+     * 6. RENDERERS (HEADER, NAV, SCREENS)
+     *************************************************************************/
+    function renderHeader() {
+      const el = document.getElementById('app-header');
+      const m = getMatch();
+
+      if (state.screen === 'home') {
+        el.innerHTML = `
+          <div class="px-4 py-3 flex items-center justify-between">
+            <div class="flex items-center gap-2.5">
+              <div class="w-9 h-9 rounded-xl bg-white/15 border border-white/25 flex items-center justify-center text-white font-black text-sm shadow">
+                D11
+              </div>
+              <div>
+                <div class="flex items-center gap-1.5">
+                  <h1 class="text-sm font-black tracking-tight text-white">MPL SEASON 6</h1>
+                  <span class="px-1.5 py-0.5 text-[9px] font-bold bg-amber-400 text-black rounded">DEMO</span>
+                </div>
+                <p class="text-[10px] text-rose-100/80 font-medium">Matyam Cross Village • Cricket Fantasy</p>
+              </div>
+            </div>
+            <button onclick="navigate('wallet')" class="flex items-center gap-1.5 px-2.5 py-1.5 rounded-full bg-black/35 border border-white/20 text-xs font-bold text-amber-300">
+              <span>🪙</span>
+              <span>${state.walletBalance.toLocaleString()}</span>
+            </button>
+          </div>
+        `;
+      } else if (['contests', 'liveSim'].includes(state.screen)) {
+        el.innerHTML = `
+          <div class="px-3 py-3 flex items-center justify-between">
+            <div class="flex items-center gap-2">
+              <button onclick="navigate('home')" class="p-1.5 rounded-lg bg-white/10 text-white">${Icons.back}</button>
+              <div>
+                <h2 class="text-sm font-extrabold text-white">${m.teamA.code} vs ${m.teamB.code}</h2>
+                <p class="text-[10px] text-rose-100/80 font-medium" data-countdown="${m.id}">${formatCountdown(m.countdownSec)} left</p>
+              </div>
+            </div>
+            <button onclick="navigate('wallet')" class="flex items-center gap-1 px-2.5 py-1 rounded-full bg-black/35 border border-white/15 text-[11px] font-bold text-amber-300">
+              🪙 ${state.walletBalance.toLocaleString()}
+            </button>
+          </div>
+        `;
+      } else if (state.screen === 'builder') {
+        const stats = getDraftStats();
+        el.innerHTML = `
+          <div class="px-3 py-2.5">
+            <div class="flex items-center justify-between mb-2">
+              <div class="flex items-center gap-2">
+                <button onclick="navigate('contests')" class="p-1 rounded-lg bg-white/10 text-white">${Icons.back}</button>
+                <div>
+                  <h2 class="text-xs font-extrabold text-white">Create Team</h2>
+                  <p class="text-[10px] text-rose-100/75">Max 7 players from one team</p>
+                </div>
+              </div>
+              <div class="text-right">
+                <div class="text-[10px] text-rose-100/75">Credits Left</div>
+                <div class="text-sm font-black text-white">${stats.creditsLeft}</div>
+              </div>
+            </div>
+            <div class="flex items-center justify-between bg-black/35 rounded-xl px-3 py-2 border border-white/10">
+              <div class="flex items-center gap-2">
+                <span class="px-2 py-0.5 rounded bg-rose-600 text-[10px] font-bold">${m.teamA.code} ${stats.countA}</span>
+                <span class="px-2 py-0.5 rounded bg-blue-600 text-[10px] font-bold">${m.teamB.code} ${stats.countB}</span>
+              </div>
+              <div class="flex items-center gap-1.5">
+                <span class="text-[11px] font-bold text-zinc-300">Players</span>
+                <span class="text-sm font-black text-emerald-400">${stats.selected.length}/11</span>
+              </div>
+            </div>
+          </div>
+        `;
+      } else if (state.screen === 'cvc') {
+        el.innerHTML = `
+          <div class="px-3 py-3 flex items-center gap-2">
+            <button onclick="navigate('builder')" class="p-1.5 rounded-lg bg-white/10 text-white">${Icons.back}</button>
+            <div>
+              <h2 class="text-sm font-extrabold text-white">Choose Captain & Vice-Captain</h2>
+              <p class="text-[10px] text-rose-100/80">C gets 2x points • VC gets 1.5x points</p>
+            </div>
+          </div>
+        `;
+      } else {
+        const titles = { myMatches: 'My Matches', wallet: 'Wallet (Demo Mode)', profile: 'Profile & Rules' };
+        el.innerHTML = `
+          <div class="px-4 py-3.5 flex items-center justify-between">
+            <h2 class="text-sm font-black tracking-wide text-white uppercase">${titles[state.screen] || 'MPL Fantasy'}</h2>
+            <span class="px-2 py-0.5 text-[10px] font-bold rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-400/30">Practice Only</span>
+          </div>
+        `;
+      }
+    }
+
+    function renderBottomNav() {
+      const nav = document.getElementById('bottom-nav');
+      const items = [
+        { id: 'home', label: 'Home', icon: Icons.home },
+        { id: 'myMatches', label: 'My Matches', icon: Icons.matches },
+        { id: 'contests', label: 'Contests', icon: Icons.contests },
+        { id: 'wallet', label: 'Wallet', icon: Icons.wallet },
+        { id: 'profile', label: 'Profile', icon: Icons.profile }
+      ];
+      nav.innerHTML = items.map(item => {
+        const active = state.screen === item.id || (item.id === 'contests' && ['builder', 'cvc', 'liveSim'].includes(state.screen));
+        return `
+          <button onclick="navigate('${item.id}')" class="flex flex-col items-center gap-0.5 px-2.5 py-1 rounded-xl transition ${active ? 'text-rose-500' : 'text-zinc-400 hover:text-zinc-200'}">
+            ${item.icon}
+            <span class="text-[10px] font-semibold">${item.label}</span>
+          </button>
+        `;
+      }).join('');
+    }
+
+    function renderMain() {
+      const main = document.getElementById('app-main');
+      switch (state.screen) {
+        case 'home': return renderHome(main);
+        case 'contests': return renderContests(main);
+        case 'builder': return renderBuilder(main);
+        case 'cvc': return renderCVC(main);
+        case 'liveSim': return renderLiveSim(main);
+        case 'myMatches': return renderMyMatches(main);
+        case 'wallet': return renderWallet(main);
+        case 'profile': return renderProfile(main);
+        default: return renderHome(main);
+      }
+    }
+
+    function renderHome(main) {
+      main.innerHTML = `
+        <div class="p-3.5 space-y-4">
+          <!-- Mega Practice Banner -->
+          <div onclick="navigate('contests', { matchId: 'm1' })" class="cursor-pointer rounded-2xl p-4 bg-gradient-to-br from-rose-700 via-red-700 to-zinc-900 border border-rose-400/30 shadow-lg relative overflow-hidden">
+            <div class="absolute -right-6 -top-6 w-28 h-28 rounded-full bg-white/10 blur-xl"></div>
+            <div class="flex items-center justify-between mb-1">
+              <span class="px-2 py-0.5 rounded-full bg-amber-400 text-black text-[10px] font-black">FREE VIRTUAL ENTRY</span>
+              <span class="flex items-center gap-1 text-[10px] font-bold text-emerald-300">
+                <span class="w-1.5 h-1.5 rounded-full bg-emerald-400 live-dot"></span> PRACTICE LIVE
+              </span>
+            </div>
+            <h2 class="text-base font-black text-white mt-1">MPL Season 6 Mega Contest</h2>
+            <p class="text-[11px] text-rose-100/85 mt-0.5">Matyam Cross Village • Pick <span class="font-bold text-amber-300">KIRAN M THALA</span> & stars!</p>
+            <div class="mt-3 flex items-center justify-between">
+              <span class="text-xs font-extrabold text-amber-300">50,000 Practice Coins Pool</span>
+              <span class="px-3 py-1 rounded-lg bg-white text-rose-700 text-[11px] font-black shadow">Play Now →</span>
+            </div>
+          </div>
+
+          <div class="flex items-center justify-between">
+            <h3 class="text-xs font-extrabold uppercase tracking-wider text-zinc-300">Upcoming Matches</h3>
+            <span class="text-[10px] text-zinc-400 font-medium">MPL Season 6</span>
+          </div>
+
+          <div class="space-y-3">
+            ${MATCHES.map(m => {
+              const tCount = (state.savedTeams[m.id] || []).length;
+              return `
+                <div onclick="navigate('contests', { matchId: '${m.id}' })" class="cursor-pointer rounded-2xl bg-brand-card border border-white/10 hover:border-rose-500/40 transition shadow-md overflow-hidden">
+                  <div class="px-3.5 py-2 bg-white/[0.03] border-b border-white/5 flex items-center justify-between text-[10px]">
+                    <span class="font-semibold text-zinc-400">${m.series}</span>
+                    <span class="px-2 py-0.5 rounded bg-rose-500/20 text-rose-400 font-bold">${m.badge}</span>
+                  </div>
+                  <div class="p-3.5 flex items-center justify-between">
+                    <div class="flex items-center gap-2.5">
+                      <div class="w-10 h-10 rounded-full bg-gradient-to-br ${m.teamA.bg} flex items-center justify-center text-xs font-black text-white shadow">${m.teamA.code}</div>
+                      <div>
+                        <div class="text-xs font-extrabold text-white">${m.teamA.name}</div>
+                        <div class="text-[10px] text-zinc-400">${m.teamA.code}</div>
+                      </div>
+                    </div>
+                    <div class="text-center">
+                      <div class="text-[10px] font-black text-rose-500">VS</div>
+                      <div class="text-[10px] font-bold text-amber-300 mt-0.5" data-countdown="${m.id}">${formatCountdown(m.countdownSec)}</div>
+                    </div>
+                    <div class="flex items-center gap-2.5 text-right">
+                      <div>
+                        <div class="text-xs font-extrabold text-white">${m.teamB.name}</div>
+                        <div class="text-[10px] text-zinc-400">${m.teamB.code}</div>
+                      </div>
+                      <div class="w-10 h-10 rounded-full bg-gradient-to-br ${m.teamB.bg} flex items-center justify-center text-xs font-black text-white shadow">${m.teamB.code}</div>
+                    </div>
+                  </div>
+                  <div class="px-3.5 py-2 bg-white/[0.02] border-t border-white/5 flex items-center justify-between">
+                    <span class="text-[10px] font-semibold text-emerald-400">MEGA • ${m.megaPool}</span>
+                    <span class="text-[10px] font-bold text-zinc-300">${tCount > 0 ? `${tCount} Team${tCount>1?'s':''} Created` : 'Create Team →'}</span>
+                  </div>
+                </div>
+              `;
+            }).join('')}
+          </div>
+        </div>
+      `;
+    }
+
+    function renderContests(main) {
+      const m = getMatch();
+      const myTeams = state.savedTeams[m.id] || [];
+      const myJoined = state.joinedContests.filter(j => j.matchId === m.id);
+
+      let tabBody = '';
+      if (state.contestTab === 'contests') {
+        tabBody = CONTEST_TEMPLATES.map(c => {
+          const filledPct = Math.round(((c.totalSpots - c.spotsLeft) / c.totalSpots) * 100);
+          return `
+            <div class="rounded-2xl bg-brand-card border border-white/10 p-3.5 space-y-2.5 shadow">
+              <div class="flex items-start justify-between">
+                <div>
+                  <div class="flex items-center gap-1.5">
+                    <span class="px-1.5 py-0.5 text-[9px] font-black rounded bg-rose-500/20 text-rose-400">${c.tag}</span>
+                    <h4 class="text-xs font-bold text-zinc-200">${c.name}</h4>
+                  </div>
+                  <div class="text-lg font-black text-white mt-0.5">${c.prizePool.toLocaleString()} <span class="text-[11px] font-semibold text-amber-300">Demo Coins</span></div>
+                </div>
+                <button onclick="joinContest('${c.id}')" class="px-3.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 active:scale-95 transition text-white text-xs font-black shadow">
+                  ${c.entryFee === 0 ? 'FREE' : `🪙 ${c.entryFee}`}
+                </button>
+              </div>
+              <div>
+                <div class="w-full h-1.5 bg-white/10 rounded-full overflow-hidden">
+                  <div class="h-full bg-gradient-to-r from-rose-500 to-amber-400" style="width:${filledPct}%"></div>
+                </div>
+                <div class="flex items-center justify-between text-[10px] mt-1">
+                  <span class="text-rose-400 font-semibold">${c.spotsLeft} spots left</span>
+                  <span class="text-zinc-400">${c.totalSpots} spots</span>
+                </div>
+              </div>
+              <div class="flex items-center justify-between pt-2 border-t border-white/5 text-[10px] text-zinc-300">
+                <span>🏆 1st: ${c.firstPrize}</span>
+                <span>✓ ${c.winners}</span>
+              </div>
+            </div>
+          `;
+        }).join('');
+      } else if (state.contestTab === 'myContests') {
+        tabBody = myJoined.length ? myJoined.map(j => `
+          <div class="rounded-2xl bg-brand-card border border-white/10 p-3.5 flex items-center justify-between">
+            <div>
+              <h4 class="text-xs font-bold text-white">${j.contestName}</h4>
+              <p class="text-[10px] text-zinc-400 mt-0.5">Joined with <span class="text-emerald-400 font-bold">${j.teamName}</span> • ${j.joinedAt}</p>
+            </div>
+            <button onclick="simulateLiveMatch()" class="px-3 py-1.5 rounded-lg bg-rose-600 text-white text-[10px] font-bold">Simulate</button>
+          </div>
+        `).join('') : `
+          <div class="text-center py-10 text-zinc-400 text-xs">
+            <p class="font-semibold text-zinc-300 mb-1">No contests joined yet</p>
+            <p class="text-[11px]">Pick a free practice contest to enter!</p>
+          </div>
+        `;
+      } else {
+        tabBody = myTeams.length ? myTeams.map(t => {
+          const players = getMatchPlayers(m.id);
+          const cap = players.find(p => p.id === t.captainId);
+          const vc = players.find(p => p.id === t.viceCaptainId);
+          return `
+            <div class="rounded-2xl bg-brand-card border border-white/10 p-3.5 space-y-2.5">
+              <div class="flex items-center justify-between">
+                <h4 class="text-xs font-extrabold text-white">${t.name} <span class="text-[10px] font-normal text-zinc-400">• ${t.createdAt}</span></h4>
+                <button onclick='openTeamPreview(${JSON.stringify(t.playerIds)}, "${t.captainId}", "${t.viceCaptainId}", "${t.name} Preview")' class="flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white/10 text-white text-[10px] font-bold">
+                  ${Icons.eye} Preview
+                </button>
+              </div>
+              <div class="flex items-center justify-between bg-black/30 rounded-xl p-2.5 text-[11px]">
+                <div><span class="px-1.5 py-0.5 rounded bg-amber-400 text-black text-[9px] font-black mr-1">C</span> <span class="font-bold text-white">${cap ? cap.name : '-'}</span></div>
+                <div><span class="px-1.5 py-0.5 rounded bg-white text-black text-[9px] font-black mr-1">VC</span> <span class="font-bold text-white">${vc ? vc.name : '-'}</span></div>
+              </div>
+            </div>
+          `;
+        }).join('') : `
+          <div class="text-center py-10 text-zinc-400 text-xs">
+            <p class="font-semibold text-zinc-300 mb-1">No teams created yet</p>
+            <p class="text-[11px]">Build your Dream11 for ${m.teamA.code} vs ${m.teamB.code}.</p>
+          </div>
+        `;
+      }
+
+      main.innerHTML = `
+        <div class="p-3.5 space-y-3">
+          <!-- Tabs -->
+          <div class="grid grid-cols-3 bg-brand-card p-1 rounded-xl border border-white/10 text-[11px] font-bold">
+            <button onclick="state.contestTab='contests';render()" class="py-2 rounded-lg transition ${state.contestTab==='contests'?'bg-rose-600 text-white':'text-zinc-400'}">Contests</button>
+            <button onclick="state.contestTab='myContests';render()" class="py-2 rounded-lg transition ${state.contestTab==='myContests'?'bg-rose-600 text-white':'text-zinc-400'}">My Contests (${myJoined.length})</button>
+            <button onclick="state.contestTab='myTeams';render()" class="py-2 rounded-lg transition ${state.contestTab==='myTeams'?'bg-rose-600 text-white':'text-zinc-400'}">My Teams (${myTeams.length})</button>
+          </div>
+
+          <!-- Action Bar -->
+          <div class="flex items-center gap-2">
+            <button onclick="openCreateTeam('${m.id}')" class="flex-1 py-2.5 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 text-white text-xs font-black shadow active:scale-95 transition">
+              + Create Team
+            </button>
+            <button onclick="simulateLiveMatch()" class="flex-1 py-2.5 rounded-xl bg-gradient-to-r from-rose-600 to-red-700 text-white text-xs font-black shadow flex items-center justify-center gap-1 active:scale-95 transition">
+              ${Icons.bolt} Simulate Live
+            </button>
+          </div>
+
+          <div class="space-y-3">
+            ${tabBody}
+          </div>
+        </div>
+      `;
+    }
+
+    function renderBuilder(main) {
+      const m = getMatch();
+      const players = getMatchPlayers();
+      const stats = getDraftStats();
+      const filtered = players.filter(p => p.role === state.builderTab);
+
+      main.innerHTML = `
+        <div class="flex flex-col h-full">
+          <!-- Category Tabs -->
+          <div class="grid grid-cols-4 bg-brand-card border-b border-white/10 text-[11px] font-bold shrink-0">
+            ${['WK', 'BAT', 'AR', 'BOWL'].map(r => `
+              <button onclick="state.builderTab='${r}';render()" class="py-2.5 border-b-2 transition ${state.builderTab===r?'border-rose-500 text-white':'border-transparent text-zinc-400'}">
+                ${r} (${stats.roles[r]})
+              </button>
+            `).join('')}
+          </div>
+
+          <div class="px-3.5 py-2 flex items-center justify-between text-[10px] font-semibold text-zinc-400 bg-black/25 shrink-0">
+            <span>Select ${ROLE_LIMITS[state.builderTab].min}–${ROLE_LIMITS[state.builderTab].max} ${state.builderTab} players</span>
+            <div class="flex gap-5"><span>PTS</span><span>CR</span></div>
+          </div>
+
+          <!-- Player List -->
+          <div class="flex-1 overflow-y-auto no-scrollbar divide-y divide-white/5 px-2">
+            ${filtered.map(p => {
+              const selected = state.draftTeam.playerIds.includes(p.id);
+              const teamBg = p.team === m.teamA.code ? 'bg-rose-600' : 'bg-blue-600';
+              return `
+                <div onclick="togglePlayer('${p.id}')" class="cursor-pointer flex items-center justify-between px-2 py-2.5 rounded-xl my-1 transition ${selected ? 'bg-emerald-500/15 border border-emerald-500/40' : 'bg-transparent border border-transparent hover:bg-white/[0.04]'}">
+                  <div class="flex items-center gap-2.5 min-w-0">
+                    <div class="w-10 h-10 rounded-full ${teamBg} flex items-center justify-center text-xs font-black text-white shrink-0">
+                      ${p.name.split(' ').map(w => w[0]).slice(0,2).join('')}
+                    </div>
+                    <div class="min-w-0">
+                      <div class="flex items-center gap-1.5">
+                        <span class="text-xs font-extrabold text-white truncate">${p.name}</span>
+                        ${p.badge === 'STAR' ? `<span class="px-1 py-0.5 text-[8px] font-black bg-amber-400 text-black rounded">STAR</span>` : ''}
+                      </div>
+                      <div class="text-[10px] text-zinc-400">${p.team} • Sel by ${p.sel}%</div>
+                    </div>
+                  </div>
+                  <div class="flex items-center gap-3 shrink-0">
+                    <span class="text-xs font-semibold text-zinc-300 w-7 text-right">${p.pts}</span>
+                    <span class="text-xs font-black text-white w-8 text-right">${p.credits}</span>
+                    <div class="w-6 h-6 rounded-full flex items-center justify-center text-xs font-black ${selected ? 'bg-rose-600 text-white' : 'bg-white/10 text-emerald-400'}">
+                      ${selected ? '−' : '+'}
+                    </div>
+                  </div>
+                </div>
+              `;
+            }).join('')}
+          </div>
+
+          <!-- Sticky Action Footer -->
+          <div class="shrink-0 p-3 bg-[#14161c] border-t border-white/10 flex items-center gap-2.5">
+            <button onclick='openTeamPreview(${JSON.stringify(state.draftTeam.playerIds)}, state.draftTeam.captainId, state.draftTeam.viceCaptainId, "Draft Team Preview")' class="flex-1 py-2.5 rounded-xl bg-white/10 border border-white/15 text-white text-xs font-bold flex items-center justify-center gap-1.5">
+              ${Icons.eye} Preview
+            </button>
+            <button onclick="if(validateDraftForCVC()) navigate('cvc')" class="flex-1 py-2.5 rounded-xl ${stats.selected.length===11 ? 'bg-emerald-600 text-white' : 'bg-zinc-700 text-zinc-400'} text-xs font-black">
+              Next (${stats.selected.length}/11)
+            </button>
+          </div>
+        </div>
+      `;
+    }
+
+    function renderCVC(main) {
+      const m = getMatch();
+      const players = getMatchPlayers().filter(p => state.draftTeam.playerIds.includes(p.id));
+
+      main.innerHTML = `
+        <div class="flex flex-col h-full">
+          <div class="px-3.5 py-2.5 bg-brand-card border-b border-white/10 text-[10px] text-zinc-300 flex items-center justify-between shrink-0">
+            <span>Select Captain (<b class="text-amber-300">2x</b>) & Vice-Captain (<b class="text-white">1.5x</b>)</span>
+            <span class="text-zinc-400">${players.length} Players</span>
+          </div>
+
+          <div class="flex-1 overflow-y-auto no-scrollbar divide-y divide-white/5 px-2">
+            ${players.map(p => {
+              const isC = state.draftTeam.captainId === p.id;
+              const isVC = state.draftTeam.viceCaptainId === p.id;
+              const teamBg = p.team === m.teamA.code ? 'bg-rose-600' : 'bg-blue-600';
+              return `
+                <div class="flex items-center justify-between px-2 py-2.5">
+                  <div class="flex items-center gap-2.5 min-w-0">
+                    <div class="w-9 h-9 rounded-full ${teamBg} flex items-center justify-center text-xs font-black text-white shrink-0">
+                      ${p.name.split(' ').map(w => w[0]).slice(0,2).join('')}
+                    </div>
+                    <div class="min-w-0">
+                      <div class="text-xs font-bold text-white truncate">${p.name}</div>
+                      <div class="text-[10px] text-zinc-400">${p.team} • ${p.role} • ${p.pts} pts</div>
+                    </div>
+                  </div>
+                  <div class="flex items-center gap-2 shrink-0">
+                    <button onclick="setCaptain('${p.id}')" class="w-9 h-9 rounded-full border text-xs font-black transition ${isC ? 'bg-amber-400 border-amber-300 text-black shadow-lg' : 'bg-white/5 border-white/20 text-zinc-300'}">C</button>
+                    <button onclick="setViceCaptain('${p.id}')" class="w-9 h-9 rounded-full border text-[11px] font-black transition ${isVC ? 'bg-white border-white text-black shadow-lg' : 'bg-white/5 border-white/20 text-zinc-300'}">VC</button>
+                  </div>
+                </div>
+              `;
+            }).join('')}
+          </div>
+
+          <div class="shrink-0 p-3 bg-[#14161c] border-t border-white/10">
+            <button onclick="saveDraftTeam()" class="w-full py-3 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 text-white text-xs font-black shadow-lg active:scale-95 transition">
+              SAVE TEAM
+            </button>
+          </div>
+        </div>
+      `;
+    }
+
+    function renderLiveSim(main) {
+      const m = getMatch();
+      const sim = state.simResults[m.id];
+      const userTeams = state.savedTeams[m.id] || [];
+      const activeTeam = userTeams[userTeams.length - 1];
+      const players = getMatchPlayers(m.id);
+
+      if (!sim || !activeTeam) {
+        return main.innerHTML = `<div class="p-6 text-center text-zinc-400 text-xs">No simulation yet. Click Simulate Live Match!</div>`;
+      }
+
+      main.innerHTML = `
+        <div class="p-3.5 space-y-4">
+          <div class="rounded-2xl bg-gradient-to-br from-rose-700/90 to-zinc-900 border border-rose-400/30 p-3.5 flex items-center justify-between">
+            <div>
+              <span class="px-2 py-0.5 rounded bg-emerald-400 text-black text-[9px] font-black">SIMULATED</span>
+              <h3 class="text-sm font-black text-white mt-1">${m.teamA.code} vs ${m.teamB.code}</h3>
+              <p class="text-[10px] text-rose-100/80">Updated at ${sim.lastRun}</p>
+            </div>
+            <button onclick="simulateLiveMatch()" class="px-3 py-2 rounded-xl bg-white text-rose-700 text-[11px] font-black shadow flex items-center gap-1">
+              ${Icons.bolt} Re-Sim
+            </button>
+          </div>
+
+          <!-- Leaderboard -->
+          <div class="rounded-2xl bg-brand-card border border-white/10 overflow-hidden">
+            <div class="px-3.5 py-2.5 bg-white/[0.03] border-b border-white/10 flex items-center justify-between">
+              <h4 class="text-xs font-extrabold text-white">Live Leaderboard</h4>
+              <span class="text-[10px] text-zinc-400">MPL Practice Pool</span>
+            </div>
+            <div class="divide-y divide-white/5">
+              ${sim.leaderboard.map(entry => `
+                <div class="px-3.5 py-2.5 flex items-center justify-between ${entry.isUser ? 'bg-emerald-500/15' : ''}">
+                  <div class="flex items-center gap-2.5">
+                    <span class="w-6 text-xs font-black ${entry.rank <= 3 ? 'text-amber-300' : 'text-zinc-400'}">#${entry.rank}</span>
+                    <span class="text-xs font-bold ${entry.isUser ? 'text-emerald-300' : 'text-zinc-200'}">${entry.name}</span>
+                  </div>
+                  <span class="text-xs font-black text-white">${entry.points} pts</span>
+                </div>
+              `).join('')}
+            </div>
+          </div>
+
+          <!-- Player Breakdown -->
+          <div class="rounded-2xl bg-brand-card border border-white/10 overflow-hidden">
+            <div class="px-3.5 py-2.5 bg-white/[0.03] border-b border-white/10">
+              <h4 class="text-xs font-extrabold text-white">${activeTeam.name} Points Breakdown</h4>
+            </div>
+            <div class="divide-y divide-white/5">
+              ${activeTeam.playerIds.map(pid => {
+                const p = players.find(x => x.id === pid);
+                const base = sim.pointsByPlayerId[pid] || 0;
+                const isC = pid === activeTeam.captainId;
+                const isVC = pid === activeTeam.viceCaptainId;
+                const finalPts = isC ? base * 2 : isVC ? +(base * 1.5).toFixed(1) : base;
+                return `
+                  <div class="px-3.5 py-2 flex items-center justify-between text-xs">
+                    <div class="flex items-center gap-2">
+                      <span class="font-bold text-white">${p ? p.name : pid}</span>
+                      ${isC ? `<span class="px-1.5 py-0.5 text-[9px] font-black bg-amber-400 text-black rounded">C 2x</span>` : ''}
+                      ${isVC ? `<span class="px-1.5 py-0.5 text-[9px] font-black bg-white text-black rounded">VC 1.5x</span>` : ''}
+                    </div>
+                    <span class="font-black text-emerald-400">${finalPts} pts</span>
+                  </div>
+                `;
+              }).join('')}
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    function renderMyMatches(main) {
+      const joinedMatchIds = [...new Set([
+        ...state.joinedContests.map(j => j.matchId),
+        ...Object.keys(state.savedTeams).filter(k => state.savedTeams[k].length > 0)
+      ])];
+      main.innerHTML = `
+        <div class="p-3.5 space-y-3">
+          ${joinedMatchIds.length ? joinedMatchIds.map(mid => {
+            const m = getMatch(mid);
+            const tCount = (state.savedTeams[mid] || []).length;
+            const cCount = state.joinedContests.filter(j => j.matchId === mid).length;
+            return `
+              <div onclick="navigate('contests', { matchId: '${mid}' })" class="cursor-pointer rounded-2xl bg-brand-card border border-white/10 p-3.5 space-y-2">
+                <div class="flex items-center justify-between text-[10px] text-zinc-400">
+                  <span>${m.series}</span>
+                  <span class="text-emerald-400 font-bold">ACTIVE</span>
+                </div>
+                <div class="text-sm font-black text-white">${m.teamA.name} vs ${m.teamB.name}</div>
+                <div class="flex items-center gap-3 text-[11px] font-semibold">
+                  <span class="text-amber-300">${tCount} Team${tCount!==1?'s':''}</span>
+                  <span class="text-rose-400">${cCount} Contest${cCount!==1?'s':''}</span>
+                </div>
+              </div>
+            `;
+          }).join('') : `
+            <div class="text-center py-12 text-zinc-400 text-xs">
+              <p class="font-bold text-zinc-200 mb-1">No active matches yet</p>
+              <p class="mb-4">Join a contest or create your Dream11 from Home.</p>
+              <button onclick="navigate('home')" class="px-4 py-2 rounded-xl bg-rose-600 text-white font-bold text-xs">Browse Matches</button>
+            </div>
+          `}
+        </div>
+      `;
+    }
+
+    function renderWallet(main) {
+      main.innerHTML = `
+        <div class="p-3.5 space-y-4">
+          <div class="rounded-2xl bg-gradient-to-br from-amber-500/20 via-brand-card to-brand-card border border-amber-400/30 p-5 text-center">
+            <span class="px-2.5 py-0.5 rounded-full bg-amber-400 text-black text-[10px] font-black">DEMO MODE – PRACTICE ONLY</span>
+            <div class="text-[11px] text-zinc-400 mt-3">Total Virtual Balance</div>
+            <div class="text-3xl font-black text-white mt-1">₹${state.walletBalance.toLocaleString()}</div>
+            <p class="text-[10px] text-zinc-400 mt-1">No real money transactions. For practice & fun only.</p>
+            <button onclick="state.walletBalance+=5000;state.transactions.unshift({id:'tx_'+Date.now(),title:'Demo Coins Refill',amount:5000,type:'credit',time:'Just now'});persist();showToast('+5,000 Demo Coins added!','success');render();" class="mt-4 px-4 py-2 rounded-xl bg-emerald-600 text-white text-xs font-black shadow">
+              + Refill 5,000 Demo Coins
+            </button>
+          </div>
+
+          <div class="rounded-2xl bg-brand-card border border-white/10 overflow-hidden">
+            <div class="px-3.5 py-2.5 border-b border-white/10 text-xs font-extrabold text-white">Transaction History</div>
+            <div class="divide-y divide-white/5">
+              ${state.transactions.map(tx => `
+                <div class="px-3.5 py-2.5 flex items-center justify-between">
+                  <div>
+                    <div class="text-xs font-bold text-zinc-200">${tx.title}</div>
+                    <div class="text-[10px] text-zinc-400">${tx.time}</div>
+                  </div>
+                  <span class="text-xs font-black ${tx.type==='credit'?'text-emerald-400':'text-rose-400'}">
+                    ${tx.type==='credit'?'+':'-'}₹${tx.amount.toLocaleString()}
+                  </span>
+                </div>
+              `).join('')}
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    function renderProfile(main) {
+      const totalTeams = Object.values(state.savedTeams).reduce((s, a) => s + a.length, 0);
+      main.innerHTML = `
+        <div class="p-3.5 space-y-4">
+          <div class="rounded-2xl bg-brand-card border border-white/10 p-4 flex items-center gap-3.5">
+            <div class="w-14 h-14 rounded-2xl bg-gradient-to-br from-rose-600 to-red-800 flex items-center justify-center text-lg font-black text-white shadow">
+              KT
+            </div>
+            <div>
+              <h3 class="text-sm font-black text-white">MPL Fantasy Manager</h3>
+              <p class="text-[11px] text-zinc-400">Matyam Cross Village • Season 6</p>
+              <span class="inline-block mt-1 px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-300 text-[9px] font-bold">Verified Demo Player</span>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-2 gap-3">
+            <div class="rounded-2xl bg-brand-card border border-white/10 p-3.5 text-center">
+              <div class="text-2xl font-black text-white">${totalTeams}</div>
+              <div class="text-[10px] text-zinc-400 font-semibold mt-0.5">Teams Created</div>
+            </div>
+            <div class="rounded-2xl bg-brand-card border border-white/10 p-3.5 text-center">
+              <div class="text-2xl font-black text-amber-300">${state.joinedContests.length}</div>
+              <div class="text-[10px] text-zinc-400 font-semibold mt-0.5">Contests Joined</div>
+            </div>
+          </div>
+
+          <div class="rounded-2xl bg-brand-card border border-white/10 p-3.5 space-y-2 text-[11px] text-zinc-300">
+            <div class="text-xs font-extrabold text-white mb-1">Dream11 Rules Summary</div>
+            <p>• Budget: <b>100 Credits</b> for <b>11 Players</b></p>
+            <p>• Team Split: Max <b>7 players</b> from one team</p>
+            <p>• Categories: WK (1–4), BAT (3–6), AR (1–4), BOWL (3–6)</p>
+            <p>• Captain gets <b>2x points</b>, Vice-Captain gets <b>1.5x points</b></p>
+          </div>
+        </div>
+      `;
+    }
+
+    function render() {
+      renderHeader();
+      renderMain();
+      renderBottomNav();
+    }
+
+    /*************************************************************************
+     * 7. LIVE COUNTDOWN TIMER & INIT
+     *************************************************************************/
+    setInterval(() => {
+      MATCHES.forEach(m => {
+        if (m.countdownSec > 0) m.countdownSec--;
+        document.querySelectorAll(`[data-countdown="${m.id}"]`).forEach(el => {
+          el.textContent = formatCountdown(m.countdownSec) + (state.screen === 'contests' ? ' left' : '');
+        });
+      });
+    }, 1000);
+
+    // Boot App
+    render();
+  </script>
+</body>
+</html>
